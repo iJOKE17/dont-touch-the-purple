@@ -4,6 +4,8 @@ import "./globals.css";
 import { Analytics } from "@vercel/analytics/next";
 import { AuthProvider } from "@/context/AuthContext";
 import { GameProvider } from "@/context/GameContext";
+import { SettingsProvider } from "@/context/SettingsContext";
+import { UIProvider } from "@/context/UIContext";
 import Footer from "@/components/ui/Footer";
 import Header from "@/components/ui/Header";
 
@@ -27,11 +29,17 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${orbitron.variable} h-full`}>
       <body className="h-full select-none">
-        <Header />
         <AuthProvider>
-          <GameProvider>{children}</GameProvider>
+          <GameProvider>
+            <SettingsProvider>
+              <UIProvider>
+                <Header />
+                {children}
+                <Footer />
+              </UIProvider>
+            </SettingsProvider>
+          </GameProvider>
         </AuthProvider>
-        <Footer />
         <Analytics />
       </body>
     </html>
