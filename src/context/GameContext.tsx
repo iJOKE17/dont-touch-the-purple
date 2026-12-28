@@ -10,6 +10,7 @@ import {
 import { useRouter } from "next/navigation";
 import { ButtonState, ButtonColor, GameStats, Score } from "@/types/game";
 import { getTopScores, getHighScore } from "@/lib/firebase";
+import { readGuestHighScore } from "@/lib/guestScore";
 import { useAuth } from "@/context/AuthContext";
 
 const ACTIVE_COLORS: ButtonColor[] = [
@@ -20,7 +21,6 @@ const ACTIVE_COLORS: ButtonColor[] = [
   "purple",
   "rainbow",
 ];
-const GUEST_HS_KEY = "guest_high_score";
 
 export function randomButtons(): ButtonState[] {
   return Array.from({ length: 8 }, () => {
@@ -57,23 +57,32 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     correctTaps: 0,
     purpleTaps: 0,
   });
-  const [buttons, setButtons] = useState<ButtonState[]>(Array(8).fill("default"));
+  const [buttons, setButtons] = useState<ButtonState[]>(
+    Array(8).fill("default"),
+  );
   const [leaderboard, setLeaderboard] = useState<Score[]>([]);
 
   useEffect(() => {
+    // Guest: personal best lives only in localStorage
     if (!user) {
-      const saved = localStorage.getItem(GUEST_HS_KEY);
-      if (saved) setHighScore(parseInt(saved, 10) || 0);
+      setHighScore(readGuestHighScore());
       return;
     }
 
+    // Logged in: load cloud best, and still respect any guest score that
+    // has not been migrated/cleared yet (e.g. migration in flight).
     let cancelled = false;
     getHighScore(user.uid)
-      .then((hs) => {
-        if (!cancelled) setHighScore(hs);
+      .then((cloudHs) => {
+        if (cancelled) return;
+        const guestHs = readGuestHighScore();
+        setHighScore(Math.max(cloudHs, guestHs));
       })
       .catch((err) => {
         console.error("Failed to load high score:", err);
+        if (!cancelled) {
+          setHighScore(readGuestHighScore());
+        }
       });
 
     return () => {
@@ -129,5 +138,3 @@ export function useGame() {
   if (!ctx) throw new Error("useGame must be used within a GameProvider");
   return ctx;
 }
-
-export { GUEST_HS_KEY };

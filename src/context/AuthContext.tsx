@@ -1,16 +1,27 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
-import { auth, onAuthStateChanged, submitScore, User } from "@/lib/firebase";
-
-const GUEST_HS_KEY = "guest_high_score";
+import {
+  auth,
+  onAuthStateChanged,
+  submitScore,
+  getHighScore,
+  User,
+} from "@/lib/firebase";
+import {
+  readGuestHighScore,
+  clearGuestHighScore,
+} from "@/lib/guestScore";
 
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
 }
 
-const AuthContext = createContext<AuthContextValue>({ user: null, loading: true });
+const AuthContext = createContext<AuthContextValue>({
+  user: null,
+  loading: true,
+});
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -19,17 +30,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (u) => {
       if (u) {
-        const saved = localStorage.getItem(GUEST_HS_KEY);
-        if (saved) {
-          const guestScore = parseInt(saved, 10);
-          if (!isNaN(guestScore) && guestScore > 0) {
-            try {
-              await submitScore(u.displayName || u.email || "Player", guestScore, u.uid);
-            } catch (err) {
-              console.error("Failed to migrate guest score:", err);
+        const guestScore = readGuestHighScore();
+        if (guestScore > 0) {
+          try {
+            const cloudHs = await getHighScore(u.uid);
+            // Only write to Firestore when guest best beats cloud best
+            if (guestScore > cloudHs) {
+              await submitScore(
+                u.displayName || u.email || "Player",
+                guestScore,
+                u.uid,
+              );
             }
+            // Clear only after a successful check/submit so a network
+            // failure does not wipe the guest score permanently.
+            clearGuestHighScore();
+          } catch (err) {
+            console.error("Failed to migrate guest score:", err);
+            // Keep localStorage so migration can retry on next login/session.
           }
-          localStorage.removeItem(GUEST_HS_KEY);
         }
       }
       setUser(u);
