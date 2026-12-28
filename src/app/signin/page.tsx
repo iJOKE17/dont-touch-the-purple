@@ -4,7 +4,6 @@ import { useEffect, useState, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   signInWithGoogle,
-  signInWithFacebook,
   signInWithGithub,
   signInWithEmail,
   signUpWithEmail,
@@ -12,12 +11,11 @@ import {
 } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import GoogleIcon from "@/components/icon/GoogleIcon";
-import FacebookIcon from "@/components/icon/FacebookIcon";
 import GithubAuthIcon from "@/components/icon/GithubAuthIcon";
 import { isInAppBrowser, openInExternalBrowser } from "@/utils/browser";
 
 type AuthMode = "signin" | "signup";
-type OAuthProvider = "google" | "facebook" | "github";
+type OAuthProvider = "google" | "github";
 
 export default function SignInPage() {
   const { user, loading } = useAuth();
@@ -48,7 +46,6 @@ export default function SignInPage() {
     setBusy(true);
     try {
       if (provider === "google") await signInWithGoogle();
-      else if (provider === "facebook") await signInWithFacebook();
       else await signInWithGithub();
     } catch (err) {
       setError(getAuthErrorMessage(err));
@@ -166,7 +163,7 @@ export default function SignInPage() {
         {oauthBlocked ? (
           <div className="w-full flex flex-col gap-3">
             <p className="text-xs text-white/50 text-center leading-relaxed">
-              Google, Facebook, and GitHub sign-in need a full browser.
+              Google and GitHub sign-in need a full browser.
               Open this page in Chrome or Safari, or use email above.
             </p>
             <button
@@ -208,22 +205,6 @@ export default function SignInPage() {
             >
               <GoogleIcon />
               Continue with Google
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleOAuth("facebook")}
-              disabled={busy}
-              className="
-                w-full flex items-center justify-center gap-3
-                px-6 py-3 rounded-xl font-bold uppercase tracking-wider text-sm
-                bg-[#1877F2] text-white cursor-pointer
-                transition-all duration-150 hover:brightness-90 active:scale-95
-                disabled:opacity-50 disabled:cursor-not-allowed
-              "
-            >
-              <FacebookIcon />
-              Continue with Facebook
             </button>
 
             <button

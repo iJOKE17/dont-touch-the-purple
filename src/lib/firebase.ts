@@ -12,7 +12,6 @@ import {
 import {
   getAuth,
   GoogleAuthProvider,
-  FacebookAuthProvider,
   GithubAuthProvider,
   signInWithPopup,
   signInWithEmailAndPassword,
@@ -39,7 +38,6 @@ const db = getFirestore(app);
 const auth = getAuth(app);
 
 const googleProvider = new GoogleAuthProvider();
-const facebookProvider = new FacebookAuthProvider();
 const githubProvider = new GithubAuthProvider();
 
 const SCORES_COLLECTION = "scores";
@@ -100,11 +98,6 @@ export async function getHighScore(userId: string): Promise<number> {
 
 export async function signInWithGoogle(): Promise<User> {
   const result = await signInWithPopup(auth, googleProvider);
-  return result.user;
-}
-
-export async function signInWithFacebook(): Promise<User> {
-  const result = await signInWithPopup(auth, facebookProvider);
   return result.user;
 }
 
