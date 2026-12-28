@@ -5,8 +5,14 @@ import { useRouter } from "next/navigation";
 import { GAME_DURATION } from "@/types/game";
 import { randomButtons } from "@/context/GameContext";
 import { useGame } from "@/context/GameContext";
+import { useSettings } from "@/context/SettingsContext";
 import GamePlay from "@/components/screens/GamePlay";
 import { useGameFeedback } from "@/hooks/useGameFeedback";
+import {
+  startTensionBed,
+  updateTensionIntensity,
+  stopTensionBed,
+} from "@/lib/sound";
 
 function getColorInterval(timeRemaining: number): number {
   if (timeRemaining > 25) return 1200;
@@ -19,6 +25,7 @@ export default function PlayPage() {
   const router = useRouter();
   const { score, setScore, stats, setStats, buttons, setButtons, leaderboard } =
     useGame();
+  const { soundEnabled } = useSettings();
   const { feedback, unlockAudio } = useGameFeedback();
 
   const [timeRemaining, setTimeRemaining] = useState(GAME_DURATION);
@@ -28,10 +35,43 @@ export default function PlayPage() {
     timeRemainingRef.current = timeRemaining;
   }, [timeRemaining]);
 
-  // Unlock audio on first interaction with the play screen
+  // Tension bed: start when sound on, stop on unmount / mute
   useEffect(() => {
-    void unlockAudio();
-  }, [unlockAudio]);
+    let cancelled = false;
+
+    async function boot() {
+      await unlockAudio();
+      if (cancelled || !soundEnabled) return;
+      await startTensionBed();
+      if (cancelled) {
+        stopTensionBed();
+        return;
+      }
+      const intensity =
+        1 - timeRemainingRef.current / GAME_DURATION;
+      updateTensionIntensity(Math.max(0, Math.min(1, intensity)));
+    }
+
+    if (soundEnabled) {
+      void boot();
+    } else {
+      stopTensionBed();
+    }
+
+    return () => {
+      cancelled = true;
+      stopTensionBed();
+    };
+    // only react to sound toggle / mount — intensity updated below
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [soundEnabled, unlockAudio]);
+
+  // Drive intensity from remaining time (same curve as button speed-up)
+  useEffect(() => {
+    if (!soundEnabled) return;
+    const intensity = 1 - timeRemaining / GAME_DURATION;
+    updateTensionIntensity(Math.max(0, Math.min(1, intensity)));
+  }, [timeRemaining, soundEnabled]);
 
   // Speed up button color cycling as time runs out
   useEffect(() => {
@@ -52,11 +92,12 @@ export default function PlayPage() {
 
   useEffect(() => {
     if (timeRemaining <= 0) {
+      stopTensionBed();
       router.push("/gameover");
     }
   }, [timeRemaining, router]);
 
-  // Countdown timer — navigate to /gameover when it hits zero
+  // Countdown timer
   useEffect(() => {
     const interval = setInterval(() => {
       setTimeRemaining((prev) => Math.max(0, prev - 0.1));
