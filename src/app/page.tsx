@@ -5,7 +5,7 @@ import MainMenu from "@/components/screens/MainMenu";
 import { useGame } from "@/context/GameContext";
 
 export default function Home() {
-  const { leaderboard, fetchLeaderboard, startGame } = useGame();
+  const { highScore, fetchLeaderboard, startGame } = useGame();
 
   useEffect(() => {
     fetchLeaderboard();
@@ -13,7 +13,7 @@ export default function Home() {
 
   return (
     <main className="h-full relative">
-      <MainMenu highScore={leaderboard[0]?.score ?? 0} onStart={startGame} />
+      <MainMenu highScore={highScore} onStart={startGame} />
     </main>
   );
 }

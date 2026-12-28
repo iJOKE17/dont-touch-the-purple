@@ -65,7 +65,7 @@ export default function PlayPage() {
       if (state === "default" || state === "pressed") return;
 
       if (state === "purple") {
-        setScore((s) => s - 3);
+        setScore((s) => Math.max(0, s - 3));
         setStats((s) => ({ ...s, purpleTaps: s.purpleTaps + 1 }));
       } else if (state === "rainbow") {
         setScore((s) => s + 5);
