@@ -12,10 +12,16 @@ import {
 import {
   getAuth,
   GoogleAuthProvider,
+  FacebookAuthProvider,
+  GithubAuthProvider,
   signInWithPopup,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  updateProfile,
   signOut,
   onAuthStateChanged,
   User,
+  AuthError,
 } from "firebase/auth";
 
 const firebaseConfig = {
@@ -31,7 +37,10 @@ const app =
   getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
 const db = getFirestore(app);
 const auth = getAuth(app);
+
 const googleProvider = new GoogleAuthProvider();
+const facebookProvider = new FacebookAuthProvider();
+const githubProvider = new GithubAuthProvider();
 
 const SCORES_COLLECTION = "scores";
 
@@ -92,6 +101,63 @@ export async function getHighScore(userId: string): Promise<number> {
 export async function signInWithGoogle(): Promise<User> {
   const result = await signInWithPopup(auth, googleProvider);
   return result.user;
+}
+
+export async function signInWithFacebook(): Promise<User> {
+  const result = await signInWithPopup(auth, facebookProvider);
+  return result.user;
+}
+
+export async function signInWithGithub(): Promise<User> {
+  const result = await signInWithPopup(auth, githubProvider);
+  return result.user;
+}
+
+export async function signInWithEmail(
+  email: string,
+  password: string,
+): Promise<User> {
+  const result = await signInWithEmailAndPassword(auth, email, password);
+  return result.user;
+}
+
+export async function signUpWithEmail(
+  email: string,
+  password: string,
+  displayName?: string,
+): Promise<User> {
+  const result = await createUserWithEmailAndPassword(auth, email, password);
+  if (displayName?.trim()) {
+    await updateProfile(result.user, { displayName: displayName.trim() });
+  }
+  return result.user;
+}
+
+/** Map Firebase Auth error codes to short user-facing messages. */
+export function getAuthErrorMessage(err: unknown): string {
+  const code = (err as AuthError)?.code;
+  switch (code) {
+    case "auth/email-already-in-use":
+      return "This email is already registered. Try signing in instead.";
+    case "auth/invalid-email":
+      return "Please enter a valid email address.";
+    case "auth/weak-password":
+      return "Password must be at least 6 characters.";
+    case "auth/user-not-found":
+    case "auth/wrong-password":
+    case "auth/invalid-credential":
+      return "Incorrect email or password.";
+    case "auth/too-many-requests":
+      return "Too many attempts. Please try again later.";
+    case "auth/popup-closed-by-user":
+      return "Sign-in popup was closed.";
+    case "auth/account-exists-with-different-credential":
+      return "An account already exists with the same email using a different sign-in method.";
+    case "auth/cancelled-popup-request":
+      return "Sign-in was cancelled.";
+    default:
+      return "Sign in failed. Please try again.";
+  }
 }
 
 export async function signOutUser(): Promise<void> {
