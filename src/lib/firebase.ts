@@ -2,7 +2,9 @@ import { initializeApp, getApps } from "firebase/app";
 import {
   getFirestore,
   collection,
-  addDoc,
+  doc,
+  getDoc,
+  setDoc,
   query,
   orderBy,
   limit,
@@ -49,12 +51,40 @@ export interface LeaderboardEntry {
   timestamp: number;
 }
 
+/**
+ * Persist personal best for an account.
+ * Document id = userId so each account appears at most once on the board.
+ * Same display name on different accounts is allowed.
+ * Only overwrites when the new score is strictly higher (or no prior score).
+ */
 export async function submitScore(
   name: string,
   score: number,
   userId: string,
 ): Promise<void> {
-  await addDoc(collection(db, SCORES_COLLECTION), {
+  if (!userId) {
+    throw new Error("submitScore requires a userId");
+  }
+
+  const ref = doc(db, SCORES_COLLECTION, userId);
+  const existing = await getDoc(ref);
+  const prev = existing.exists()
+    ? (existing.data() as LeaderboardEntry)
+    : null;
+
+  if (prev && prev.score >= score) {
+    // Keep best; still refresh display name if it changed
+    if (prev.name !== name) {
+      await setDoc(
+        ref,
+        { ...prev, name },
+        { merge: true },
+      );
+    }
+    return;
+  }
+
+  await setDoc(ref, {
     name,
     score,
     userId,
@@ -62,29 +92,57 @@ export async function submitScore(
   });
 }
 
-// Firestore doesn't support GROUP BY, so we fetch a large batch and deduplicate
-// on the client — keeping only each user's personal best before slicing to `count`.
+/**
+ * Top scores: one row per account (keyed by userId).
+ * Display names may repeat across different accounts.
+ */
 export async function getTopScores(count = 10): Promise<LeaderboardEntry[]> {
+  // Fetch extra rows so client-side userId dedupe still fills `count`
+  // (legacy multi-doc history may still exist until cleaned up).
   const q = query(
     collection(db, SCORES_COLLECTION),
     orderBy("score", "desc"),
-    limit(count * 20),
+    limit(Math.max(count * 30, 50)),
   );
   const snapshot = await getDocs(q);
-  const all = snapshot.docs.map((doc) => doc.data() as LeaderboardEntry);
+  const all = snapshot.docs.map((d) => {
+    const data = d.data() as Partial<LeaderboardEntry>;
+    return {
+      name: data.name ?? "Player",
+      score: data.score ?? 0,
+      // Prefer explicit userId; fall back to doc id (new schema uses uid as id)
+      userId: data.userId || d.id,
+      timestamp: data.timestamp ?? 0,
+    } satisfies LeaderboardEntry;
+  });
 
+  // Deduplicate by account id only — never by display name
   const best = new Map<string, LeaderboardEntry>();
   for (const entry of all) {
-    const key = entry.userId ?? entry.name;
-    if (!best.has(key)) {
+    const key = entry.userId;
+    if (!key) continue;
+    const current = best.get(key);
+    if (!current || entry.score > current.score) {
       best.set(key, entry);
     }
   }
 
-  return Array.from(best.values()).slice(0, count);
+  return Array.from(best.values())
+    .sort((a, b) => b.score - a.score || b.timestamp - a.timestamp)
+    .slice(0, count);
 }
 
 export async function getHighScore(userId: string): Promise<number> {
+  if (!userId) return 0;
+
+  // Prefer single-doc schema (doc id = userId)
+  const ref = doc(db, SCORES_COLLECTION, userId);
+  const snap = await getDoc(ref);
+  if (snap.exists()) {
+    return (snap.data() as LeaderboardEntry).score ?? 0;
+  }
+
+  // Legacy: multiple docs per user
   const q = query(
     collection(db, SCORES_COLLECTION),
     where("userId", "==", userId),
