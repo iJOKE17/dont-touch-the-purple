@@ -1,5 +1,5 @@
 /**
- * Lightweight synthesized SFX + tension bed via Web Audio API (no asset files).
+ * Lightweight synthesized SFX + chiptune BGM via Web Audio API (no asset files).
  * Call unlockAudio() from a user gesture so browsers allow playback.
  */
 
@@ -110,201 +110,170 @@ export function haptic(pattern: number | number[] = 12): void {
   }
 }
 
-// ─── Adaptive tension bed (background during play) ─────────────────────────
+// ─── Chiptune BGM (background during play) ─────────────────────────────────
+// Square-wave arpeggio that speeds up with intensity (0 = calm, 1 = frantic).
 
-interface TensionState {
+/** C major-ish arcade riff (Hz) — bright mid range, no muddy bass. */
+const CHIP_PATTERN = [
+  523.25, // C5
+  659.25, // E5
+  783.99, // G5
+  1046.5, // C6
+  783.99, // G5
+  659.25, // E5
+  587.33, // D5
+  659.25, // E5
+];
+
+/** Second-half urgency pattern (slightly higher / denser feel). */
+const CHIP_PATTERN_HOT = [
+  659.25, // E5
+  783.99, // G5
+  987.77, // B5
+  1318.5, // E6
+  987.77,
+  783.99,
+  880.0, // A5
+  987.77,
+];
+
+interface ChipState {
   running: boolean;
-  intensity: number; // 0 = calm start, 1 = frantic end
-  bass: OscillatorNode | null;
-  bassGain: GainNode | null;
-  filter: BiquadFilterNode | null;
+  intensity: number;
+  step: number;
+  timer: ReturnType<typeof setTimeout> | null;
   master: GainNode | null;
-  lfo: OscillatorNode | null;
-  lfoGain: GainNode | null;
-  pulseTimer: ReturnType<typeof setTimeout> | null;
 }
 
-const tension: TensionState = {
+const chip: ChipState = {
   running: false,
   intensity: 0,
-  bass: null,
-  bassGain: null,
-  filter: null,
+  step: 0,
+  timer: null,
   master: null,
-  lfo: null,
-  lfoGain: null,
-  pulseTimer: null,
 };
 
-function pulseIntervalMs(intensity: number): number {
-  // Align roughly with button cycle bands: ~1200ms → ~350ms
-  return 1200 - intensity * 850;
+function stepIntervalMs(intensity: number): number {
+  // Early ~220ms/note → late ~95ms/note (arcade urgency)
+  return 220 - intensity * 125;
 }
 
-function schedulePulse() {
-  if (!tension.running) return;
+function noteVolume(intensity: number): number {
+  return 0.035 + intensity * 0.03;
+}
+
+function noteDurationSec(intensity: number): number {
+  // Shorter notes when faster so they don't smear
+  return Math.max(0.05, 0.11 - intensity * 0.04);
+}
+
+function playChipNote() {
+  if (!chip.running) return;
   const ctx = getCtx();
-  if (!ctx) return;
+  if (!ctx || !chip.master) return;
 
-  const i = tension.intensity;
-  // Heartbeat / clock tick — gets brighter and denser as intensity rises
-  const tickVol = 0.025 + i * 0.045;
-  const tickFreq = 180 + i * 220;
-  tone(tickFreq, 0.04, "square", tickVol);
-  if (i > 0.45) {
-    // secondary off-beat tick in the second half of the match
-    setTimeout(
-      () => tone(tickFreq * 1.5, 0.03, "square", tickVol * 0.55),
-      pulseIntervalMs(i) * 0.5,
-    );
-  }
-  if (i > 0.75) {
-    // urgent high ping near the end
-    setTimeout(
-      () => tone(900 + i * 400, 0.025, "triangle", 0.03 + i * 0.02),
-      pulseIntervalMs(i) * 0.25,
-    );
+  const i = chip.intensity;
+  const pattern = i > 0.55 ? CHIP_PATTERN_HOT : CHIP_PATTERN;
+  const freq = pattern[chip.step % pattern.length];
+  // Mild transpose up as intensity rises
+  const f = freq * (1 + i * 0.12);
+  const dur = noteDurationSec(i);
+  const vol = noteVolume(i);
+
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = "square";
+  osc.frequency.setValueAtTime(f, ctx.currentTime);
+  gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(vol, ctx.currentTime + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur);
+  osc.connect(gain);
+  gain.connect(chip.master);
+  osc.start(ctx.currentTime);
+  osc.stop(ctx.currentTime + dur + 0.02);
+
+  // Soft octave sparkle on hot intensity
+  if (i > 0.7) {
+    const osc2 = ctx.createOscillator();
+    const gain2 = ctx.createGain();
+    osc2.type = "triangle";
+    osc2.frequency.setValueAtTime(f * 2, ctx.currentTime);
+    gain2.gain.setValueAtTime(0.0001, ctx.currentTime);
+    gain2.gain.exponentialRampToValueAtTime(vol * 0.35, ctx.currentTime + 0.008);
+    gain2.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur * 0.7);
+    osc2.connect(gain2);
+    gain2.connect(chip.master);
+    osc2.start(ctx.currentTime);
+    osc2.stop(ctx.currentTime + dur);
   }
 
-  tension.pulseTimer = setTimeout(schedulePulse, pulseIntervalMs(i));
+  chip.step += 1;
+  chip.timer = setTimeout(playChipNote, stepIntervalMs(i));
 }
 
-/** Start looping tension bed. Safe to call multiple times. */
+/** Start looping chiptune bed. Safe to call multiple times. */
 export async function startTensionBed(): Promise<void> {
   await unlockAudio();
   const ctx = getCtx();
-  if (!ctx || tension.running) return;
+  if (!ctx || chip.running) return;
 
   const master = ctx.createGain();
   master.gain.value = 0.0001;
   master.connect(ctx.destination);
 
-  const filter = ctx.createBiquadFilter();
-  filter.type = "lowpass";
-  filter.frequency.value = 280;
-  filter.Q.value = 0.8;
-  filter.connect(master);
+  chip.running = true;
+  chip.intensity = 0;
+  chip.step = 0;
+  chip.master = master;
+  chip.timer = null;
 
-  const bassGain = ctx.createGain();
-  bassGain.gain.value = 0.04;
-  bassGain.connect(filter);
-
-  const bass = ctx.createOscillator();
-  bass.type = "sawtooth";
-  bass.frequency.value = 55;
-  bass.connect(bassGain);
-  bass.start();
-
-  // Subtle amplitude pump
-  const lfoGain = ctx.createGain();
-  lfoGain.gain.value = 0.012;
-  lfoGain.connect(bassGain.gain);
-
-  const lfo = ctx.createOscillator();
-  lfo.type = "sine";
-  lfo.frequency.value = 1.2;
-  lfo.connect(lfoGain);
-  lfo.start();
-
-  tension.running = true;
-  tension.intensity = 0;
-  tension.bass = bass;
-  tension.bassGain = bassGain;
-  tension.filter = filter;
-  tension.master = master;
-  tension.lfo = lfo;
-  tension.lfoGain = lfoGain;
-  tension.pulseTimer = null;
-
-  // Fade in
-  master.gain.exponentialRampToValueAtTime(0.55, ctx.currentTime + 0.6);
-  schedulePulse();
+  master.gain.exponentialRampToValueAtTime(0.85, ctx.currentTime + 0.35);
+  playChipNote();
 }
 
 /**
- * intensity 0..1 — map from remaining time (0 = full time, 1 = almost out).
- * Raises pitch, opens filter, speeds pulse, increases drive.
+ * intensity 0..1 — from remaining time (0 = full time, 1 = almost out).
+ * Speeds arpeggio, raises pitch slightly, switches to hotter pattern.
  */
 export function updateTensionIntensity(intensity: number): void {
-  const ctx = getCtx();
-  if (!ctx || !tension.running) return;
-
-  const i = Math.max(0, Math.min(1, intensity));
-  tension.intensity = i;
-
-  const t = ctx.currentTime;
-  if (tension.bass) {
-    // 55 Hz → ~90 Hz
-    tension.bass.frequency.linearRampToValueAtTime(55 + i * 35, t + 0.15);
-  }
-  if (tension.filter) {
-    // closed → open / brighter
-    tension.filter.frequency.linearRampToValueAtTime(280 + i * 2200, t + 0.2);
-    tension.filter.Q.linearRampToValueAtTime(0.8 + i * 4, t + 0.2);
-  }
-  if (tension.bassGain) {
-    tension.bassGain.gain.linearRampToValueAtTime(0.04 + i * 0.05, t + 0.15);
-  }
-  if (tension.lfo) {
-    // slow pump → rapid throb
-    tension.lfo.frequency.linearRampToValueAtTime(1.2 + i * 5.5, t + 0.15);
-  }
-  if (tension.lfoGain) {
-    tension.lfoGain.gain.linearRampToValueAtTime(0.012 + i * 0.03, t + 0.15);
-  }
-  if (tension.master) {
-    tension.master.gain.linearRampToValueAtTime(0.55 + i * 0.25, t + 0.2);
-  }
+  if (!chip.running) return;
+  chip.intensity = Math.max(0, Math.min(1, intensity));
 }
 
-/** Stop bed and clear pulse scheduler. */
+/** Stop chiptune and clear scheduler. */
 export function stopTensionBed(): void {
-  const ctx = getCtx();
-  if (tension.pulseTimer) {
-    clearTimeout(tension.pulseTimer);
-    tension.pulseTimer = null;
+  if (chip.timer) {
+    clearTimeout(chip.timer);
+    chip.timer = null;
   }
-  if (!tension.running) return;
+  if (!chip.running) return;
 
+  const ctx = getCtx();
   const t = ctx?.currentTime ?? 0;
-  if (tension.master && ctx) {
+  if (chip.master && ctx) {
     try {
-      tension.master.gain.cancelScheduledValues(t);
-      tension.master.gain.setValueAtTime(tension.master.gain.value, t);
-      tension.master.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+      chip.master.gain.cancelScheduledValues(t);
+      chip.master.gain.setValueAtTime(
+        Math.max(0.0001, chip.master.gain.value),
+        t,
+      );
+      chip.master.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
     } catch {
       // ignore
     }
   }
 
-  const stopAt = (t + 0.3) * 1000;
-  const bass = tension.bass;
-  const lfo = tension.lfo;
-  const master = tension.master;
-
+  const master = chip.master;
   setTimeout(() => {
-    try {
-      bass?.stop();
-    } catch {
-      /* */
-    }
-    try {
-      lfo?.stop();
-    } catch {
-      /* */
-    }
     try {
       master?.disconnect();
     } catch {
       /* */
     }
-  }, 320);
+  }, 280);
 
-  tension.running = false;
-  tension.bass = null;
-  tension.bassGain = null;
-  tension.filter = null;
-  tension.master = null;
-  tension.lfo = null;
-  tension.lfoGain = null;
+  chip.running = false;
+  chip.master = null;
+  chip.step = 0;
+  chip.intensity = 0;
 }
