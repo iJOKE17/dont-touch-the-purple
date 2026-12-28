@@ -2,6 +2,7 @@
 
 import Modal from "@/components/ui/Modal";
 import { useSettings } from "@/context/SettingsContext";
+import { playSfx, unlockAudio, haptic } from "@/lib/sound";
 
 interface SettingsModalProps {
   onClose: () => void;
@@ -54,15 +55,24 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
       <div className="flex flex-col gap-3">
         <Toggle
           label="Sound"
-          description="UI and gameplay sound effects"
+          description="Gameplay blips (correct, purple, rainbow, game over)"
           checked={soundEnabled}
-          onChange={setSoundEnabled}
+          onChange={(value) => {
+            setSoundEnabled(value);
+            if (value) {
+              void unlockAudio();
+              playSfx("ui");
+            }
+          }}
         />
         <Toggle
           label="Haptics"
           description="Vibration feedback on supported devices"
           checked={hapticEnabled}
-          onChange={setHapticEnabled}
+          onChange={(value) => {
+            setHapticEnabled(value);
+            if (value) haptic(15);
+          }}
         />
       </div>
       <p className="mt-4 text-[10px] text-white/30 text-center tracking-wider">

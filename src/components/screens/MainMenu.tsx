@@ -2,6 +2,7 @@
 
 import NeonButton from "@/components/ui/NeonButton";
 import { useUI } from "@/context/UIContext";
+import { unlockAudio } from "@/lib/sound";
 
 interface MainMenuProps {
   highScore: number;
@@ -35,7 +36,10 @@ export default function MainMenu({ highScore, onStart }: MainMenuProps) {
         <NeonButton
           label="Tap to Start"
           color="green"
-          onClick={onStart}
+          onClick={() => {
+            void unlockAudio();
+            onStart();
+          }}
           className="text-lg md:text-xl"
         />
         <NeonButton
