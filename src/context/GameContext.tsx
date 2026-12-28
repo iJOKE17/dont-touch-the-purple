@@ -9,7 +9,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { ButtonState, ButtonColor, GameStats, Score } from "@/types/game";
-import { getTopScores } from "@/lib/firebase";
+import { getTopScores, getHighScore } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 
 const ACTIVE_COLORS: ButtonColor[] = [
@@ -63,8 +63,22 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!user) {
       const saved = localStorage.getItem(GUEST_HS_KEY);
-      if (saved) setHighScore(parseInt(saved, 10));
+      if (saved) setHighScore(parseInt(saved, 10) || 0);
+      return;
     }
+
+    let cancelled = false;
+    getHighScore(user.uid)
+      .then((hs) => {
+        if (!cancelled) setHighScore(hs);
+      })
+      .catch((err) => {
+        console.error("Failed to load high score:", err);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [user]);
 
   const fetchLeaderboard = useCallback(async () => {
