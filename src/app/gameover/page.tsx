@@ -7,6 +7,7 @@ import { useAuth } from "@/context/AuthContext";
 import { submitScore } from "@/lib/firebase";
 import { writeGuestHighScore } from "@/lib/guestScore";
 import GameOver from "@/components/screens/GameOver";
+import { useGameFeedback } from "@/hooks/useGameFeedback";
 
 export default function GameOverPage() {
   const router = useRouter();
@@ -20,9 +21,18 @@ export default function GameOverPage() {
     startGame,
     goToMenu,
   } = useGame();
+  const { feedback } = useGameFeedback();
 
   const isNewBest = score > highScore;
   const scoreSavedRef = useRef(false);
+  const sfxPlayedRef = useRef(false);
+
+  // SFX once when landing on game over
+  useEffect(() => {
+    if (sfxPlayedRef.current) return;
+    sfxPlayedRef.current = true;
+    feedback(isNewBest ? "best" : "gameover");
+  }, [feedback, isNewBest]);
 
   // Update personal best; persist to localStorage for guests
   useEffect(() => {

@@ -6,6 +6,7 @@ import { GAME_DURATION } from "@/types/game";
 import { randomButtons } from "@/context/GameContext";
 import { useGame } from "@/context/GameContext";
 import GamePlay from "@/components/screens/GamePlay";
+import { useGameFeedback } from "@/hooks/useGameFeedback";
 
 function getColorInterval(timeRemaining: number): number {
   if (timeRemaining > 25) return 1200;
@@ -18,6 +19,7 @@ export default function PlayPage() {
   const router = useRouter();
   const { score, setScore, stats, setStats, buttons, setButtons, leaderboard } =
     useGame();
+  const { feedback, unlockAudio } = useGameFeedback();
 
   const [timeRemaining, setTimeRemaining] = useState(GAME_DURATION);
   const timeRemainingRef = useRef(timeRemaining);
@@ -25,6 +27,11 @@ export default function PlayPage() {
   useEffect(() => {
     timeRemainingRef.current = timeRemaining;
   }, [timeRemaining]);
+
+  // Unlock audio on first interaction with the play screen
+  useEffect(() => {
+    void unlockAudio();
+  }, [unlockAudio]);
 
   // Speed up button color cycling as time runs out
   useEffect(() => {
@@ -67,12 +74,15 @@ export default function PlayPage() {
       if (state === "purple") {
         setScore((s) => Math.max(0, s - 3));
         setStats((s) => ({ ...s, purpleTaps: s.purpleTaps + 1 }));
+        feedback("purple");
       } else if (state === "rainbow") {
         setScore((s) => s + 5);
         setStats((s) => ({ ...s, correctTaps: s.correctTaps + 1 }));
+        feedback("rainbow");
       } else {
         setScore((s) => s + 1);
         setStats((s) => ({ ...s, correctTaps: s.correctTaps + 1 }));
+        feedback("correct");
       }
 
       setButtons((prev) => {
@@ -81,7 +91,7 @@ export default function PlayPage() {
         return next;
       });
     },
-    [buttons, setScore, setStats, setButtons]
+    [buttons, setScore, setStats, setButtons, feedback],
   );
 
   return (
