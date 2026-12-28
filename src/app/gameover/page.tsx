@@ -2,31 +2,39 @@
 
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { useGame, GUEST_HS_KEY } from "@/context/GameContext";
+import { useGame } from "@/context/GameContext";
 import { useAuth } from "@/context/AuthContext";
 import { submitScore } from "@/lib/firebase";
+import { writeGuestHighScore } from "@/lib/guestScore";
 import GameOver from "@/components/screens/GameOver";
 
 export default function GameOverPage() {
   const router = useRouter();
   const { user } = useAuth();
-  const { score, highScore, setHighScore, stats, fetchLeaderboard, startGame, goToMenu } =
-    useGame();
+  const {
+    score,
+    highScore,
+    setHighScore,
+    stats,
+    fetchLeaderboard,
+    startGame,
+    goToMenu,
+  } = useGame();
 
   const isNewBest = score > highScore;
   const scoreSavedRef = useRef(false);
 
-  // Update personal best and persist guest score
+  // Update personal best; persist to localStorage for guests
   useEffect(() => {
     if (score > highScore) {
       setHighScore(score);
       if (!user) {
-        localStorage.setItem(GUEST_HS_KEY, String(score));
+        writeGuestHighScore(score);
       }
     }
   }, [score, highScore, setHighScore, user]);
 
-  // Submit score to leaderboard for logged-in users (once per game over visit)
+  // Submit score to leaderboard for logged-in users (once per game-over visit)
   useEffect(() => {
     if (user && !scoreSavedRef.current) {
       scoreSavedRef.current = true;
